@@ -98,3 +98,40 @@ class NearbyStoreTest {
     }
 }
 
+class UpdatesTest {
+    @Test
+    fun newerPatchVersionsAreDetected() {
+        assertTrue(isNewerVersion("v0.0.2", "0.0.1"))
+        assertFalse(isNewerVersion("v0.1.0", "0.1.0"))
+        assertFalse(isNewerVersion("v0.0.9", "0.1.0"))
+        assertFalse(isNewerVersion("latest", "0.1.0"))
+    }
+
+    @Test
+    fun platformAssetNameMatchesReleaseTag() {
+        val release = ReleaseInfo(
+            tag = "v0.1.2",
+            url = "https://github.com/pixelkarma/nearby/releases/tag/v0.1.2",
+            notes = "",
+            assets = listOf(
+                ReleaseAsset("Nearby-android-v0.1.2.apk", "https://example/apk", "sha256:test"),
+                ReleaseAsset("Nearby-macos-v0.1.2.dmg", "https://example/dmg", "sha256:test"),
+            ),
+        )
+
+        assertEquals("Nearby-android-v0.1.2.apk", releaseAsset(release, "android")?.name)
+        assertEquals("Nearby-macos-v0.1.2.dmg", releaseAsset(release, "macos")?.name)
+    }
+
+    @Test
+    fun githubReleaseResponseIsParsedForAssetsAndVersion() {
+        val release = parseReleaseInfo(
+            """{"tag_name":"v0.1.2","html_url":"https://github.com/pixelkarma/nearby/releases/tag/v0.1.2","body":"Notes","assets":[{"name":"Nearby-android-v0.1.2.apk","browser_download_url":"https://example/apk","digest":"sha256:abc"}]}""",
+        )
+
+        assertEquals("v0.1.2", release.tag)
+        assertEquals("Notes", release.notes)
+        assertEquals("sha256:abc", release.assets.single().digest)
+    }
+}
+

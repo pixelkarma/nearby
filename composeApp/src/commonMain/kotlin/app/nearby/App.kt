@@ -156,6 +156,7 @@ fun NearbyApp() {
                             }
                         }
                     }
+                    UpdateControl()
                 } else {
                     LazyColumn(
                         Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp),
