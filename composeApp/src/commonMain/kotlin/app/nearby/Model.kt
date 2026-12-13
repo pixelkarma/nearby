@@ -71,6 +71,22 @@ fun peerDisplayName(name: String, hostName: String, hostAddress: String): String
         ?: hostName.trim().takeIf { it.isNotBlank() && it != hostAddress }
         ?: "unknown"
 
+fun transferProgress(transfer: TransferProgress): Float =
+    if (transfer.total <= 0) {
+        if (transfer.complete) 1f else 0f
+    } else {
+        (transfer.transferred.coerceIn(0, transfer.total).toDouble() / transfer.total).toFloat()
+    }
+
+fun aggregateTransferProgress(transfers: List<TransferProgress>): Float {
+    val total = transfers.sumOf { it.total.coerceAtLeast(0).toDouble() }
+    if (total == 0.0) return if (transfers.isNotEmpty() && transfers.all(TransferProgress::complete)) 1f else 0f
+    val transferred = transfers.sumOf { transfer ->
+        transfer.transferred.coerceIn(0, transfer.total.coerceAtLeast(0)).toDouble()
+    }
+    return (transferred / total).coerceIn(0.0, 1.0).toFloat()
+}
+
 fun safeFileName(value: String): String = value
     .substringAfterLast('/')
     .substringAfterLast('\\')

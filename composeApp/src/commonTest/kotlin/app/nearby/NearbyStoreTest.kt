@@ -55,6 +55,18 @@ class NearbyStoreTest {
     }
 
     @Test
+    fun aggregateTransferProgressIsWeightedByFileSize() {
+        val progress = aggregateTransferProgress(
+            listOf(
+                TransferProgress("one", "Alex", "small.txt", 25, 100, incoming = true),
+                TransferProgress("two", "Alex", "large.bin", 75, 300, incoming = false),
+            ),
+        )
+
+        assertEquals(0.25f, progress)
+    }
+
+    @Test
     fun messagesAreScopedToTheSelectedPeer() {
         val store = NearbyStore().apply {
             updatePeers(
