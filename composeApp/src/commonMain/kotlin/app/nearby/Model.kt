@@ -31,6 +31,8 @@ data class TransferProgress(
     val incoming: Boolean,
     val complete: Boolean = false,
     val error: String? = null,
+    val peerId: String = "",
+    val locate: (() -> Unit)? = null,
 )
 
 fun interface ChunkWriter {
@@ -39,7 +41,11 @@ fun interface ChunkWriter {
 
 data class LocalFile(val name: String, val size: Long, val copyChunks: (ChunkWriter) -> Unit)
 
-data class IncomingFileTarget(val writer: ChunkWriter, val close: () -> Unit)
+data class IncomingFileTarget(
+    val writer: ChunkWriter,
+    val close: () -> Unit,
+    val locate: () -> Unit,
+)
 
 interface NearbyCallbacks {
     fun onPeers(peers: List<Peer>)
@@ -55,7 +61,7 @@ interface NearbyTransport {
     fun setBroadcasting(enabled: Boolean)
     fun sendMessage(peer: Peer, text: String)
     fun sendFile(peer: Peer, file: LocalFile)
-    fun acceptFile(offerId: String, writer: ChunkWriter, finished: (Boolean) -> Unit)
+    fun acceptFile(offerId: String, target: IncomingFileTarget, finished: (Boolean) -> Unit)
     fun declineFile(offerId: String)
     fun stop()
 }

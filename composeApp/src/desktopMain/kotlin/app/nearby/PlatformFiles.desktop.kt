@@ -3,6 +3,9 @@ package app.nearby
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import javax.swing.JFileChooser
 
 @Composable
@@ -22,7 +25,7 @@ actual fun ChooseFileButton(onSelected: (LocalFile) -> Unit) {
                 }
             })
         }
-    }) { Text("Choose file") }
+    }, modifier = Modifier.semantics { contentDescription = "Choose file" }) { Text("📎") }
 }
 
 @Composable
@@ -38,8 +41,20 @@ actual fun AcceptFileButton(offer: FileOffer, onTarget: (IncomingFileTarget) -> 
             onTarget(IncomingFileTarget(
                 writer = ChunkWriter { bytes, count -> output.write(bytes, 0, count) },
                 close = { output.close() },
+                locate = { openInFileManager(chooser.selectedFile) },
             ))
         }
     }) { Text("Accept") }
+}
+
+private fun openInFileManager(file: java.io.File) {
+    val os = System.getProperty("os.name").lowercase()
+    val command = when {
+        os.contains("mac") -> listOf("open", "-R", file.absolutePath)
+        os.contains("win") -> listOf("explorer.exe", "/select,", file.absolutePath)
+        else -> listOf("xdg-open", file.parentFile?.absolutePath ?: file.absolutePath)
+    }
+    runCatching { ProcessBuilder(command).start() }
+        .onFailure { java.awt.Desktop.getDesktop().open(file.parentFile ?: file) }
 }
 

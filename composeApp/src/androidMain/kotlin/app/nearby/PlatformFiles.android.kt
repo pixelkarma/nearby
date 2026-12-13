@@ -1,7 +1,9 @@
 package app.nearby
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -11,6 +13,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import java.io.OutputStream
 
 @Composable
@@ -23,7 +28,10 @@ actual fun ChooseFileButton(onSelected: (LocalFile) -> Unit) {
                 .onFailure { Toast.makeText(context, "Could not read this file", Toast.LENGTH_SHORT).show() }
         }
     }
-    Button(onClick = { launcher.launch("*/*") }) { Text("Choose file") }
+    Button(
+        onClick = { launcher.launch("*/*") },
+        modifier = Modifier.semantics { contentDescription = "Choose file" },
+    ) { Text("📎") }
 }
 
 @Composable
@@ -41,6 +49,11 @@ actual fun AcceptFileButton(offer: FileOffer, onTarget: (IncomingFileTarget) -> 
                     stream.write(bytes, 0, count)
                 },
                 close = { output?.close() },
+                locate = {
+                    context.startActivity(
+                        Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).putExtra(DocumentsContract.EXTRA_INITIAL_URI, uri),
+                    )
+                },
             ))
         }
     }

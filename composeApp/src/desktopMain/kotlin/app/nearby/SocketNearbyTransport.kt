@@ -97,24 +97,24 @@ private class SocketNearbyTransport(private val callbacks: NearbyCallbacks) : Ne
                     output.write(header.toByteArray(StandardCharsets.UTF_8)); output.flush()
                     val response = readLineBounded(socket.getInputStream())
                     if (response != "Y") throw IllegalStateException("Recipient declined the file")
-                    callbacks.onTransfer(TransferProgress(id, peer.name, file.name, 0, file.size, false))
+                    callbacks.onTransfer(TransferProgress(id, peer.name, file.name, 0, file.size, false, peerId = peer.id))
                     file.copyChunks(ChunkWriter { bytes, count ->
                         require(count in 1..bytes.size && sent + count <= file.size) { "File size changed while sending" }
                         output.write(bytes, 0, count)
                         sent += count
-                        callbacks.onTransfer(TransferProgress(id, peer.name, file.name, sent, file.size, false))
+                        callbacks.onTransfer(TransferProgress(id, peer.name, file.name, sent, file.size, false, peerId = peer.id))
                     })
                     require(sent == file.size) { "File size changed while sending" }
                     output.flush()
                 }
-                callbacks.onTransfer(TransferProgress(id, peer.name, file.name, sent, file.size, false, complete = true))
+                callbacks.onTransfer(TransferProgress(id, peer.name, file.name, sent, file.size, false, complete = true, peerId = peer.id))
             } catch (error: Exception) {
-                callbacks.onTransfer(TransferProgress(id, peer.name, file.name, sent, file.size, false, error = error.message ?: "Transfer failed"))
+                callbacks.onTransfer(TransferProgress(id, peer.name, file.name, sent, file.size, false, error = error.message ?: "Transfer failed", peerId = peer.id))
             }
         }
     }
 
-    override fun acceptFile(offerId: String, writer: ChunkWriter, finished: (Boolean) -> Unit) {
+    override fun acceptFile(offerId: String, target: IncomingFileTarget, finished: (Boolean) -> Unit) {
         val pending = incoming[offerId] ?: return finished(false)
         pending.accepted = true
         pending.latch.countDown()
@@ -127,19 +127,19 @@ private class SocketNearbyTransport(private val callbacks: NearbyCallbacks) : Ne
                 var remaining = pending.offer.size
                 var received = 0L
                 val buffer = ByteArray(CHUNK_SIZE)
-                callbacks.onTransfer(TransferProgress(offerId, pending.offer.peerName, pending.offer.fileName, 0, pending.offer.size, true))
+                callbacks.onTransfer(TransferProgress(offerId, pending.offer.peerName, pending.offer.fileName, 0, pending.offer.size, true, peerId = pending.offer.peerId))
                 while (remaining > 0) {
                     val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
                     if (count < 0) throw IllegalStateException("Connection ended during transfer")
-                    writer.write(buffer, count)
+                    target.writer.write(buffer, count)
                     remaining -= count
                     received += count
-                    callbacks.onTransfer(TransferProgress(offerId, pending.offer.peerName, pending.offer.fileName, received, pending.offer.size, true))
+                    callbacks.onTransfer(TransferProgress(offerId, pending.offer.peerName, pending.offer.fileName, received, pending.offer.size, true, peerId = pending.offer.peerId))
                 }
                 ok = true
-                callbacks.onTransfer(TransferProgress(offerId, pending.offer.peerName, pending.offer.fileName, received, pending.offer.size, true, complete = true))
+                callbacks.onTransfer(TransferProgress(offerId, pending.offer.peerName, pending.offer.fileName, received, pending.offer.size, true, complete = true, peerId = pending.offer.peerId, locate = target.locate))
             } catch (error: Exception) {
-                callbacks.onTransfer(TransferProgress(offerId, pending.offer.peerName, pending.offer.fileName, 0, pending.offer.size, true, error = error.message ?: "Transfer failed"))
+                callbacks.onTransfer(TransferProgress(offerId, pending.offer.peerName, pending.offer.fileName, 0, pending.offer.size, true, error = error.message ?: "Transfer failed", peerId = pending.offer.peerId))
             } finally {
                 incoming.remove(offerId)
                 try { pending.socket.close() } catch (_: Exception) { }

@@ -2,6 +2,7 @@ package app.nearby
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,13 +11,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -42,12 +46,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalClipboardManager
 import kotlinx.coroutines.delay
 
 @Composable
 fun NearbyApp() {
     NearbyTheme {
+        val clipboard = LocalClipboardManager.current
         val localMachineName = remember { machineName() }
         val store = remember { NearbyStore(displayNameOrMachineName("", localMachineName)) }
         val transport = remember {
@@ -71,6 +78,10 @@ fun NearbyApp() {
         var draftMessage by remember { mutableStateOf("") }
         val state = store.state
         val peer = state.selectedPeer
+        val chatMessages = peer?.let { state.messagesFor(it.id) }.orEmpty()
+        val chatOffers = peer?.let { selected -> state.offers.filter { it.peerId == selected.id } }.orEmpty()
+        val chatTransfers = peer?.let { selected -> state.transfers.filter { it.peerId == selected.id } }.orEmpty()
+        val chatListState = rememberLazyListState()
 
         LaunchedEffect(transport, state.displayName, isBroadcasting) {
             runCatching {
@@ -81,21 +92,32 @@ fun NearbyApp() {
         }
         DisposableEffect(transport) { onDispose { transport.stop() } }
         LaunchedEffect(state.transfers) {
-            val finished = state.transfers.filter { it.complete || it.error != null }
+            val finished = state.transfers.filter { it.error != null || (it.complete && it.locate == null) }
             if (finished.isNotEmpty()) {
                 delay(2500)
                 finished.forEach { store.clearTransfer(it.id) }
             }
         }
+        LaunchedEffect(peer?.id, chatMessages.size, chatOffers.size, chatTransfers.size) {
+            val itemCount = chatMessages.size + chatOffers.size + chatTransfers.size
+            if (peer != null && itemCount > 0) {
+                chatListState.animateScrollToItem(itemCount - 1)
+            }
+        }
 
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(20.dp)) {
-                state.offers.forEach { offer ->
+            Column(
+                Modifier.fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .imePadding()
+                    .padding(20.dp),
+            ) {
+                state.offers.filter { peer == null || it.peerId != peer.id }.forEach { offer ->
                     FileOfferRow(
                         offer = offer,
                         onAccept = { target ->
                             store.removeOffer(offer.id)
-                            transport.acceptFile(offer.id, target.writer) { target.close() }
+                            transport.acceptFile(offer.id, target) { target.close() }
                         },
                         onDecline = { transport.declineFile(offer.id); store.removeOffer(offer.id) },
                     )
@@ -182,22 +204,23 @@ fun NearbyApp() {
                         TextButton(onClick = { store.closeChat(); draftMessage = "" }) { Text("Back") }
                         Text(peer.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                     }
-                    if (state.transfers.isNotEmpty()) {
-                        Spacer(Modifier.size(8.dp))
-                        TransferSummary(state.transfers)
-                    }
                     LazyColumn(
-                        Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        state = chatListState,
+                        modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom),
                     ) {
-                        items(state.messagesFor(peer.id)) { message ->
+                        items(chatMessages) { message ->
                             Row(
                                 Modifier.fillMaxWidth(),
                                 horizontalArrangement = if (message.sentByMe) Arrangement.End else Arrangement.Start,
                             ) {
                                 Text(
                                     message.text,
-                                    Modifier.background(
+                                    Modifier.combinedClickable(
+                                        onClick = {},
+                                        onLongClickLabel = "Copy message",
+                                        onLongClick = { clipboard.setText(AnnotatedString(message.text)) },
+                                    ).background(
                                         if (message.sentByMe) MaterialTheme.colorScheme.secondaryContainer
                                         else MaterialTheme.colorScheme.surfaceVariant,
                                         RoundedCornerShape(16.dp),
@@ -206,6 +229,19 @@ fun NearbyApp() {
                                     else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
+                        }
+                        items(chatOffers, key = { "offer:${it.id}" }) { offer ->
+                            IncomingFileBubble(
+                                offer = offer,
+                                onAccept = { target ->
+                                    store.removeOffer(offer.id)
+                                    transport.acceptFile(offer.id, target) { target.close() }
+                                },
+                                onDecline = { transport.declineFile(offer.id); store.removeOffer(offer.id) },
+                            )
+                        }
+                        items(chatTransfers, key = { "transfer:${it.id}" }) { transfer ->
+                            ChatTransferBubble(transfer)
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -225,7 +261,6 @@ fun NearbyApp() {
                             }),
                             modifier = Modifier.weight(1f),
                         )
-                        ChooseFileButton { file -> transport.sendFile(peer, file) }
                         Button(onClick = {
                             val text = draftMessage.trim()
                             if (store.addMessage(peer.id, text, true)) {
@@ -234,6 +269,7 @@ fun NearbyApp() {
                                 draftMessage = ""
                             }
                         }, enabled = draftMessage.isNotBlank()) { Text("Send") }
+                        ChooseFileButton { file -> transport.sendFile(peer, file) }
                     }
                 }
                 UpdateControl(visible = peer == null && showSettings)
@@ -253,6 +289,76 @@ private fun FileOfferRow(offer: FileOffer, onAccept: (IncomingFileTarget) -> Uni
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AcceptFileButton(offer, onAccept)
             TextButton(onClick = onDecline) { Text("Decline") }
+        }
+    }
+}
+
+@Composable
+private fun IncomingFileBubble(
+    offer: FileOffer,
+    onAccept: (IncomingFileTarget) -> Unit,
+    onDecline: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(16.dp)) {
+            Column(
+                Modifier.widthIn(max = 280.dp).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(offer.fileName, style = MaterialTheme.typography.titleSmall)
+                Text("${offer.peerName} · ${formatBytes(offer.size)}", style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AcceptFileButton(offer, onAccept)
+                    TextButton(onClick = onDecline) { Text("Decline") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatTransferBubble(transfer: TransferProgress) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = if (transfer.incoming) Arrangement.Start else Arrangement.End,
+    ) {
+        Surface(
+            color = if (transfer.incoming) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.secondaryContainer,
+            shape = RoundedCornerShape(16.dp),
+        ) {
+            Column(
+                Modifier.widthIn(max = 280.dp).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(transfer.fileName, style = MaterialTheme.typography.titleSmall)
+                when {
+                    transfer.error != null -> Text(
+                        transfer.error,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    transfer.complete -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(formatBytes(transfer.total), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        if (transfer.incoming) {
+                            transfer.locate?.let { locate -> TextButton(onClick = locate) { Text("Locate") } }
+                        } else {
+                            Text("Sent", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    else -> {
+                        LinearProgressIndicator(
+                            progress = { transferProgress(transfer) },
+                            modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surface,
+                        )
+                        Text(
+                            "${if (transfer.incoming) "Receiving" else "Sending"} · ${percent(transfer)}%",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            }
         }
     }
 }
