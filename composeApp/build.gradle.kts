@@ -14,6 +14,11 @@ require(versionParts.size == 3 && versionParts.all { it in 0..999 }) {
 val androidVersionCode = versionParts[0] * 1_000_000 + versionParts[1] * 1_000 + versionParts[2]
 
 tasks.withType<ProcessResources>().configureEach {
+    // The replacement values are otherwise invisible to Gradle's task cache.
+    // Without these inputs, a package built for a new release can keep the
+    // previous version in nearby.properties and report that release forever.
+    inputs.property("nearbyVersion", nearbyVersion)
+    inputs.property("nearbyRepository", nearbyRepository)
     filesMatching("nearby.properties") {
         expand("nearbyVersion" to nearbyVersion, "nearbyRepository" to nearbyRepository)
     }
