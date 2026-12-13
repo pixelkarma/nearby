@@ -2,6 +2,8 @@
 
 Nearby sends files and optional chat messages directly between devices on the same local network. It has no accounts and does not write chat messages or transfer history to disk. Transfers are active only while the app is open; received files are saved only after the user chooses a destination.
 
+The home screen has a broadcast switch and shows the current name. Turning broadcasting off stops discovery beacons while keeping chat and file transfers available. A blank name falls back to the device name, or `unknown`; the running device is excluded from the nearby list. The gear opens settings for the display name and update controls.
+
 ## Build
 
 Use JDK 17 and Android SDK 35.

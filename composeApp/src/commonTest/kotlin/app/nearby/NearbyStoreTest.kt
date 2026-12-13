@@ -47,6 +47,14 @@ class NearbyStoreTest {
     }
 
     @Test
+    fun blankDisplayNameFallsBackToMachineNameOrUnknown() {
+        assertEquals("MacBook", displayNameOrMachineName("", "MacBook"))
+        assertEquals("unknown", displayNameOrMachineName("  ", "  "))
+        assertEquals("laptop.local", peerDisplayName("", "laptop.local", "192.168.1.4"))
+        assertEquals("unknown", peerDisplayName("", "192.168.1.4", "192.168.1.4"))
+    }
+
+    @Test
     fun messagesAreScopedToTheSelectedPeer() {
         val store = NearbyStore().apply {
             updatePeers(

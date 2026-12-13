@@ -34,7 +34,7 @@ import java.net.URL
 import java.security.MessageDigest
 
 @Composable
-actual fun UpdateControl() {
+actual fun UpdateControl(visible: Boolean) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val preferences = remember(context) { context.getSharedPreferences("nearby_settings", android.content.Context.MODE_PRIVATE) }
@@ -67,7 +67,7 @@ actual fun UpdateControl() {
         if (autoCheck) checkForUpdates()
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    if (visible) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text("Auto-check updates", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             Switch(

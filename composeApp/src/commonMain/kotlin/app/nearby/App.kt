@@ -23,6 +23,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,13 +37,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
 @Composable
 fun NearbyApp() {
     NearbyTheme {
-        val store = remember { NearbyStore() }
+        val localMachineName = remember { machineName() }
+        val store = remember { NearbyStore(displayNameOrMachineName("", localMachineName)) }
         val transport = remember {
             createNearbyTransport(object : NearbyCallbacks {
                 override fun onPeers(peers: List<Peer>) = store.updatePeers(peers)
@@ -58,14 +62,18 @@ fun NearbyApp() {
                 override fun onError(message: String) = store.setNotice(message)
             })
         }
-        var editingName by remember { mutableStateOf(false) }
+        var showSettings by remember { mutableStateOf(false) }
+        var isBroadcasting by remember { mutableStateOf(true) }
         var draftName by remember { mutableStateOf("") }
         var draftMessage by remember { mutableStateOf("") }
         val state = store.state
         val peer = state.selectedPeer
 
-        LaunchedEffect(transport) {
-            runCatching { transport.start(state.displayName) }
+        LaunchedEffect(transport, state.displayName, isBroadcasting) {
+            runCatching {
+                transport.start(state.displayName)
+                transport.setBroadcasting(isBroadcasting)
+            }
                 .onFailure { store.setNotice("Could not start local network access") }
         }
         DisposableEffect(transport) { onDispose { transport.stop() } }
@@ -79,24 +87,6 @@ fun NearbyApp() {
 
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(20.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (peer != null) {
-                        TextButton(onClick = { store.closeChat(); draftMessage = "" }) { Text("Back") }
-                    }
-                    Text(
-                        text = peer?.name ?: "Nearby",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (peer == null) {
-                        TextButton(onClick = {
-                            draftName = store.state.displayName
-                            editingName = true
-                        }) { Text("Name") }
-                    }
-                }
-
                 state.offers.forEach { offer ->
                     FileOfferRow(
                         offer = offer,
@@ -112,52 +102,80 @@ fun NearbyApp() {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
 
-                if (editingName) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(
-                            value = draftName,
-                            onValueChange = { draftName = it.take(48) },
-                            label = { Text("Your name") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
+                if (peer == null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = if (showSettings) "Settings" else "Nearby",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = { editingName = false }) { Text("Cancel") }
-                            Button(onClick = {
-                                store.setDisplayName(draftName.trim())
-                                transport.rename(draftName.trim())
-                                editingName = false
-                            }) { Text("Done") }
-                        }
-                    }
-                } else if (peer == null) {
-                    if (state.displayName.isNotBlank()) {
-                        Text(state.displayName, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Spacer(Modifier.size(12.dp))
-                    if (state.peers.isEmpty()) {
-                        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            Text(
-                                if (state.displayName.isBlank()) "Choose a name to appear nearby" else "No one nearby",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        if (showSettings) {
+                            TextButton(onClick = { showSettings = false }) { Text("Back") }
+                        } else {
+                            TextButton(
+                                onClick = {
+                                    draftName = state.displayName
+                                    showSettings = true
+                                },
+                                modifier = Modifier.semantics { contentDescription = "Settings" },
+                            ) { Text("⚙", style = MaterialTheme.typography.titleLarge) }
+                            Switch(
+                                checked = isBroadcasting,
+                                onCheckedChange = { isBroadcasting = it },
+                                modifier = Modifier.semantics { contentDescription = "Broadcasting" },
                             )
                         }
+                    }
+
+                    if (showSettings) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedTextField(
+                                value = draftName,
+                                onValueChange = { draftName = it.take(48) },
+                                label = { Text("Your name") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick = { showSettings = false }) { Text("Cancel") }
+                                Button(onClick = {
+                                    store.setDisplayName(displayNameOrMachineName(draftName, localMachineName))
+                                    showSettings = false
+                                }) { Text("Save") }
+                            }
+                            Spacer(Modifier.size(8.dp))
+                        }
                     } else {
-                        LazyColumn(Modifier.weight(1f)) {
-                            items(state.peers, key = Peer::id) { item ->
-                                Row(
-                                    Modifier.fillMaxWidth().clickable { store.openChat(item.id) }
-                                        .padding(vertical = 16.dp, horizontal = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(item.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                                    Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Your name is", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                            Text(state.displayName, style = MaterialTheme.typography.bodyLarge)
+                        }
+                        Spacer(Modifier.size(12.dp))
+                        if (state.peers.isEmpty()) {
+                            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                Text("No users found.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        } else {
+                            LazyColumn(Modifier.weight(1f)) {
+                                items(state.peers, key = Peer::id) { item ->
+                                    Row(
+                                        Modifier.fillMaxWidth().clickable { store.openChat(item.id) }
+                                            .padding(vertical = 16.dp, horizontal = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(item.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                                        Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
                                 }
                             }
                         }
                     }
-                    UpdateControl()
                 } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { store.closeChat(); draftMessage = "" }) { Text("Back") }
+                        Text(peer.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                    }
                     LazyColumn(
                         Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -208,6 +226,7 @@ fun NearbyApp() {
                         }, enabled = draftMessage.isNotBlank()) { Text("Send") }
                     }
                 }
+                UpdateControl(visible = peer == null && showSettings)
             }
         }
     }

@@ -19,7 +19,7 @@ expect suspend fun fetchLatestReleaseJson(repository: String): String
 expect suspend fun downloadVerifiedAsset(url: String, digest: String, destination: String)
 
 @Composable
-expect fun UpdateControl()
+expect fun UpdateControl(visible: Boolean)
 
 fun parseReleaseInfo(json: String): ReleaseInfo {
     val root = Json.parseToJsonElement(json).jsonObject

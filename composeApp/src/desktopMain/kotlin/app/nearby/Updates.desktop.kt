@@ -31,7 +31,7 @@ import java.util.Properties
 import java.util.prefs.Preferences
 
 @Composable
-actual fun UpdateControl() {
+actual fun UpdateControl(visible: Boolean) {
     val scope = rememberCoroutineScope()
     val updateConfig = remember { loadUpdateConfig() }
     val preferences = remember { Preferences.userNodeForPackage(DesktopUpdateSettings::class.java) }
@@ -65,7 +65,7 @@ actual fun UpdateControl() {
         if (autoCheck) checkForUpdates()
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    if (visible) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Auto-check updates", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             Switch(

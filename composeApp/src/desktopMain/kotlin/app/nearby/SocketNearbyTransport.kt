@@ -31,6 +31,7 @@ private class SocketNearbyTransport(private val callbacks: NearbyCallbacks) : Ne
     private val seen = ConcurrentHashMap<String, SeenPeer>()
     private val incoming = ConcurrentHashMap<String, Incoming>()
     @Volatile private var running = false
+    @Volatile private var broadcasting = true
     @Volatile private var displayName = ""
     private var server: ServerSocket? = null
     private var discovery: DatagramSocket? = null
@@ -62,6 +63,10 @@ private class SocketNearbyTransport(private val callbacks: NearbyCallbacks) : Ne
 
     override fun rename(displayName: String) {
         this.displayName = displayName.trim().take(48)
+    }
+
+    override fun setBroadcasting(enabled: Boolean) {
+        broadcasting = enabled
     }
 
     override fun sendMessage(peer: Peer, text: String) {
@@ -169,7 +174,8 @@ private class SocketNearbyTransport(private val callbacks: NearbyCallbacks) : Ne
                 when (fields.firstOrNull()) {
                     "M" -> if (fields.size == 5) {
                         val port = fields[3].toIntOrNull()?.takeIf { it in 1..65535 } ?: return@use
-                        val peer = Peer(dec(fields[1]), dec(fields[2]).take(48), peerSocket.inetAddress.hostAddress ?: "", port)
+                        val address = peerSocket.inetAddress.hostAddress ?: ""
+                        val peer = Peer(dec(fields[1]), peerDisplayName(dec(fields[2]), peerSocket.inetAddress.hostName, address).take(48), address, port)
                         val text = dec(fields[4]).take(16_384)
                         callbacks.onMessage(peer, text)
                     }
@@ -177,9 +183,10 @@ private class SocketNearbyTransport(private val callbacks: NearbyCallbacks) : Ne
                         val port = fields[3].toIntOrNull()?.takeIf { it in 1..65535 } ?: return@use
                         val size = fields[6].toLongOrNull()?.takeIf { it >= 0 } ?: return@use
                         val peerId = dec(fields[1])
-                        val peerName = dec(fields[2]).take(48)
+                        val address = peerSocket.inetAddress.hostAddress ?: ""
+                        val peerName = peerDisplayName(dec(fields[2]), peerSocket.inetAddress.hostName, address).take(48)
                         val offerId = dec(fields[4])
-                        val offer = FileOffer(offerId, peerId, peerName, peerSocket.inetAddress.hostAddress ?: "", port, cleanFileName(dec(fields[5])), size)
+                        val offer = FileOffer(offerId, peerId, peerName, address, port, cleanFileName(dec(fields[5])), size)
                         val pending = Incoming(offer, peerSocket)
                         incoming[offerId] = pending
                         callbacks.onFileOffer(offer)
@@ -206,9 +213,10 @@ private class SocketNearbyTransport(private val callbacks: NearbyCallbacks) : Ne
                 if (record.size != 4 || record[0] != "N1") continue
                 val id = dec(record[1])
                 val port = record[2].toIntOrNull()?.takeIf { it in 1..65535 } ?: continue
-                val name = dec(record[3]).trim().take(48)
-                if (id == deviceId || name.isBlank()) continue
-                val peer = Peer(id, name, packet.address.hostAddress ?: continue, port)
+                if (id == deviceId) continue
+                val address = packet.address.hostAddress ?: continue
+                val name = peerDisplayName(dec(record[3]), packet.address.hostName, address).take(48)
+                val peer = Peer(id, name, address, port)
                 seen[id] = SeenPeer(peer, System.currentTimeMillis())
                 prunePeers()
             } catch (_: Exception) { if (running) continue }
@@ -218,7 +226,7 @@ private class SocketNearbyTransport(private val callbacks: NearbyCallbacks) : Ne
     private fun advertise() {
         while (running) {
             try {
-                val name = displayName
+                val name = if (broadcasting) displayName else ""
                 if (name.isNotBlank()) {
                     val payload = listOf("N1", enc(deviceId), server!!.localPort.toString(), enc(name)).joinToString("\t").toByteArray(StandardCharsets.UTF_8)
                     broadcastAddresses().forEach { address ->

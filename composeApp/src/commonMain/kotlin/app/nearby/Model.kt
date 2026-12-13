@@ -52,6 +52,7 @@ interface NearbyCallbacks {
 interface NearbyTransport {
     fun start(displayName: String)
     fun rename(displayName: String)
+    fun setBroadcasting(enabled: Boolean)
     fun sendMessage(peer: Peer, text: String)
     fun sendFile(peer: Peer, file: LocalFile)
     fun acceptFile(offerId: String, writer: ChunkWriter, finished: (Boolean) -> Unit)
@@ -60,6 +61,15 @@ interface NearbyTransport {
 }
 
 expect fun createNearbyTransport(callbacks: NearbyCallbacks): NearbyTransport
+expect fun machineName(): String
+
+fun displayNameOrMachineName(name: String, machine: String): String =
+    (name.trim().ifBlank { machine.trim().ifBlank { "unknown" } }).take(48)
+
+fun peerDisplayName(name: String, hostName: String, hostAddress: String): String =
+    name.trim().takeIf(String::isNotBlank)
+        ?: hostName.trim().takeIf { it.isNotBlank() && it != hostAddress }
+        ?: "unknown"
 
 fun safeFileName(value: String): String = value
     .substringAfterLast('/')
