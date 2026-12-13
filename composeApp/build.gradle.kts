@@ -79,6 +79,7 @@ compose.desktop {
             targetFormats(org.jetbrains.compose.desktop.application.dsl.TargetFormat.Dmg)
             macOS {
                 bundleID = "app.nearby"
+                iconFile.set(project.file("src/desktopMain/resources/nearby.icns"))
                 infoPlist {
                     extraKeysRawXml = """
                         <key>NSLocalNetworkUsageDescription</key>
