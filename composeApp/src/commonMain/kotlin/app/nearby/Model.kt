@@ -61,7 +61,7 @@ interface NearbyTransport {
     fun setBroadcasting(enabled: Boolean)
     fun sendMessage(peer: Peer, text: String)
     fun sendFile(peer: Peer, file: LocalFile)
-    fun acceptFile(offerId: String, target: IncomingFileTarget, finished: (Boolean) -> Unit)
+    fun acceptFile(offerId: String, target: IncomingFileTarget)
     fun declineFile(offerId: String)
     fun stop()
 }

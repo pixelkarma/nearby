@@ -8,6 +8,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import javax.swing.JFileChooser
 
+internal actual val receivedFileActionLabel: String = "Locate"
+
 @Composable
 actual fun ChooseFileButton(onSelected: (LocalFile) -> Unit) {
     Button(onClick = {

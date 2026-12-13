@@ -117,7 +117,7 @@ fun NearbyApp() {
                         offer = offer,
                         onAccept = { target ->
                             store.removeOffer(offer.id)
-                            transport.acceptFile(offer.id, target) { target.close() }
+                            transport.acceptFile(offer.id, target)
                         },
                         onDecline = { transport.declineFile(offer.id); store.removeOffer(offer.id) },
                     )
@@ -235,7 +235,7 @@ fun NearbyApp() {
                                 offer = offer,
                                 onAccept = { target ->
                                     store.removeOffer(offer.id)
-                                    transport.acceptFile(offer.id, target) { target.close() }
+                                    transport.acceptFile(offer.id, target)
                                 },
                                 onDecline = { transport.declineFile(offer.id); store.removeOffer(offer.id) },
                             )
@@ -340,7 +340,7 @@ private fun ChatTransferBubble(transfer: TransferProgress) {
                     transfer.complete -> Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(formatBytes(transfer.total), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                         if (transfer.incoming) {
-                            transfer.locate?.let { locate -> TextButton(onClick = locate) { Text("Locate") } }
+                            transfer.locate?.let { locate -> TextButton(onClick = locate) { Text(receivedFileActionLabel) } }
                         } else {
                             Text("Sent", style = MaterialTheme.typography.bodySmall)
                         }
@@ -366,8 +366,9 @@ private fun ChatTransferBubble(transfer: TransferProgress) {
 @Composable
 private fun TransferSummary(transfers: List<TransferProgress>) {
     var expanded by remember { mutableStateOf(false) }
-    val activeCount = transfers.count { !it.complete && it.error == null }
-    val progress = aggregateTransferProgress(transfers)
+    val activeTransfers = transfers.filter { !it.complete && it.error == null }
+    val activeCount = activeTransfers.size
+    val progress = aggregateTransferProgress(activeTransfers)
 
     Surface(
         color = MaterialTheme.colorScheme.secondaryContainer,
@@ -389,12 +390,14 @@ private fun TransferSummary(transfers: List<TransferProgress>) {
                 )
                 Text(if (expanded) "⌃" else "⌄", style = MaterialTheme.typography.titleMedium)
             }
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surface,
-            )
+            if (activeCount > 0) {
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surface,
+                )
+            }
             if (expanded) {
                 transfers.forEach { transfer -> TransferDetailRow(transfer) }
             }

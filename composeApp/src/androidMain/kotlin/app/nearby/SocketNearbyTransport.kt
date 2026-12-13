@@ -1,6 +1,7 @@
 package app.nearby
 
 import java.io.BufferedInputStream
+import java.io.Closeable
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -114,36 +115,45 @@ private class SocketNearbyTransport(private val callbacks: NearbyCallbacks) : Ne
         }
     }
 
-    override fun acceptFile(offerId: String, target: IncomingFileTarget, finished: (Boolean) -> Unit) {
-        val pending = incoming[offerId] ?: return finished(false)
+    override fun acceptFile(offerId: String, target: IncomingFileTarget) {
+        val pending = incoming[offerId]
+        if (pending == null) {
+            runCatching { target.close() }
+            callbacks.onError("This file offer has expired")
+            return
+        }
         pending.accepted = true
         pending.latch.countDown()
         thread(name = "nearby-receive-file", isDaemon = true) {
-            var ok = false
+            val offer = pending.offer
+            var received = 0L
+            fun progress(complete: Boolean = false, error: String? = null) = TransferProgress(
+                offerId, offer.peerName, offer.fileName, received, offer.size, incoming = true,
+                complete = complete, error = error, peerId = offer.peerId,
+                locate = target.locate.takeIf { complete },
+            )
             try {
-                val input = BufferedInputStream(pending.socket.getInputStream())
-                val output = pending.socket.getOutputStream()
-                output.write("Y\n".toByteArray(StandardCharsets.UTF_8)); output.flush()
-                var remaining = pending.offer.size
-                var received = 0L
-                val buffer = ByteArray(CHUNK_SIZE)
-                callbacks.onTransfer(TransferProgress(offerId, pending.offer.peerName, pending.offer.fileName, 0, pending.offer.size, true, peerId = pending.offer.peerId))
-                while (remaining > 0) {
-                    val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
-                    if (count < 0) throw IllegalStateException("Connection ended during transfer")
-                    target.writer.write(buffer, count)
-                    remaining -= count
-                    received += count
-                    callbacks.onTransfer(TransferProgress(offerId, pending.offer.peerName, pending.offer.fileName, received, pending.offer.size, true, peerId = pending.offer.peerId))
+                Closeable { target.close() }.use {
+                    val input = BufferedInputStream(pending.socket.getInputStream())
+                    val output = pending.socket.getOutputStream()
+                    output.write("Y\n".toByteArray(StandardCharsets.UTF_8))
+                    output.flush()
+                    val buffer = ByteArray(CHUNK_SIZE)
+                    callbacks.onTransfer(progress())
+                    while (received < offer.size) {
+                        val count = input.read(buffer, 0, minOf(buffer.size.toLong(), offer.size - received).toInt())
+                        if (count < 0) throw IllegalStateException("Connection ended during transfer")
+                        target.writer.write(buffer, count)
+                        received += count
+                        callbacks.onTransfer(progress())
+                    }
                 }
-                ok = true
-                callbacks.onTransfer(TransferProgress(offerId, pending.offer.peerName, pending.offer.fileName, received, pending.offer.size, true, complete = true, peerId = pending.offer.peerId, locate = target.locate))
+                callbacks.onTransfer(progress(complete = true))
             } catch (error: Exception) {
-                callbacks.onTransfer(TransferProgress(offerId, pending.offer.peerName, pending.offer.fileName, 0, pending.offer.size, true, error = error.message ?: "Transfer failed", peerId = pending.offer.peerId))
+                callbacks.onTransfer(progress(error = error.message ?: "Transfer failed"))
             } finally {
                 incoming.remove(offerId)
                 try { pending.socket.close() } catch (_: Exception) { }
-                finished(ok)
                 pending.transferFinished.countDown()
             }
         }
