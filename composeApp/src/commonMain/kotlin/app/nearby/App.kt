@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -47,9 +48,17 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalClipboardManager
 import kotlinx.coroutines.delay
+
+@Composable
+internal expect fun SettingsBackHandler(enabled: Boolean, onBack: () -> Unit)
+
+@Composable
+internal expect fun KeepScreenOnSetting(visible: Boolean)
 
 @Composable
 fun NearbyApp() {
@@ -75,6 +84,12 @@ fun NearbyApp() {
         var showSettings by remember { mutableStateOf(false) }
         var isBroadcasting by remember { mutableStateOf(true) }
         var draftName by remember { mutableStateOf("") }
+        val closeSettings = {
+            store.setDisplayName(displayNameOrMachineName(draftName, localMachineName))
+            showSettings = false
+        }
+        SettingsBackHandler(enabled = showSettings, onBack = closeSettings)
+
         var draftMessage by remember { mutableStateOf("") }
         val state = store.state
         val peer = state.selectedPeer
@@ -112,6 +127,30 @@ fun NearbyApp() {
                     .imePadding()
                     .padding(20.dp),
             ) {
+                if (showSettings) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = closeSettings,
+                            modifier = Modifier.semantics { contentDescription = "Back" },
+                        ) { Text("‹", style = MaterialTheme.typography.headlineMedium) }
+                        Text("Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                    }
+                    Spacer(Modifier.size(12.dp))
+                }
+                UpdateControl(visible = showSettings)
+                if (showSettings) {
+                    Spacer(Modifier.size(16.dp))
+                    OutlinedTextField(
+                        value = draftName,
+                        onValueChange = { draftName = it.take(48) },
+                        label = { Text("Your name") },
+                        singleLine = true,
+                        modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(),
+                    )
+                }
+                KeepScreenOnSetting(visible = showSettings)
+                if (showSettings) return@Column
+
                 state.offers.filter { peer == null || it.peerId != peer.id }.forEach { offer ->
                     FileOfferRow(
                         offer = offer,
@@ -128,73 +167,49 @@ fun NearbyApp() {
 
                 if (peer == null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Nearby", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.size(12.dp))
                         Text(
-                            text = if (showSettings) "Settings" else "Nearby",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.SemiBold,
+                            state.displayName,
                             modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyLarge,
+                            textAlign = TextAlign.End,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                        if (showSettings) {
-                            TextButton(onClick = { showSettings = false }) { Text("Back") }
-                        } else {
-                            TextButton(
-                                onClick = {
-                                    draftName = state.displayName
-                                    showSettings = true
-                                },
-                                modifier = Modifier.semantics { contentDescription = "Settings" },
-                            ) { Text("⚙", style = MaterialTheme.typography.titleLarge) }
-                            Switch(
-                                checked = isBroadcasting,
-                                onCheckedChange = { isBroadcasting = it },
-                                modifier = Modifier.semantics { contentDescription = "Broadcasting" },
-                            )
-                        }
+                        IconButton(
+                            onClick = {
+                                draftName = state.displayName
+                                showSettings = true
+                            },
+                            modifier = Modifier.semantics { contentDescription = "Settings" },
+                        ) { Text("⚙", style = MaterialTheme.typography.titleLarge) }
+                        Switch(
+                            checked = isBroadcasting,
+                            onCheckedChange = { isBroadcasting = it },
+                            modifier = Modifier.semantics { contentDescription = "Broadcasting" },
+                        )
                     }
 
-                    if (showSettings) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedTextField(
-                                value = draftName,
-                                onValueChange = { draftName = it.take(48) },
-                                label = { Text("Your name") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TextButton(onClick = { showSettings = false }) { Text("Cancel") }
-                                Button(onClick = {
-                                    store.setDisplayName(displayNameOrMachineName(draftName, localMachineName))
-                                    showSettings = false
-                                }) { Text("Save") }
-                            }
-                            Spacer(Modifier.size(8.dp))
+                    Spacer(Modifier.size(12.dp))
+                    if (state.transfers.isNotEmpty()) {
+                        TransferSummary(state.transfers)
+                        Spacer(Modifier.size(12.dp))
+                    }
+                    if (state.peers.isEmpty()) {
+                        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Text("No one nearby wants you to see them...", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("Your name is", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                            Text(state.displayName, style = MaterialTheme.typography.bodyLarge)
-                        }
-                        Spacer(Modifier.size(12.dp))
-                        if (state.transfers.isNotEmpty()) {
-                            TransferSummary(state.transfers)
-                            Spacer(Modifier.size(12.dp))
-                        }
-                        if (state.peers.isEmpty()) {
-                            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                Text("No users found.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        } else {
-                            LazyColumn(Modifier.weight(1f)) {
-                                items(state.peers, key = Peer::id) { item ->
-                                    Row(
-                                        Modifier.fillMaxWidth().clickable { store.openChat(item.id) }
-                                            .padding(vertical = 16.dp, horizontal = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(item.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                                        Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
+                        LazyColumn(Modifier.weight(1f)) {
+                            items(state.peers, key = Peer::id) { item ->
+                                Row(
+                                    Modifier.fillMaxWidth().clickable { store.openChat(item.id) }
+                                        .padding(vertical = 16.dp, horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(item.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                                    Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
@@ -272,7 +287,6 @@ fun NearbyApp() {
                         ChooseFileButton { file -> transport.sendFile(peer, file) }
                     }
                 }
-                UpdateControl(visible = peer == null && showSettings)
             }
         }
     }

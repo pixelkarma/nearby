@@ -18,7 +18,7 @@ Install and authenticate GitHub CLI once with `brew install gh` and `gh auth log
 
 The Android test APK uses the local Android debug signing key. Keep publishing from the same Mac and preserve `~/.android/debug.keystore` so existing installs can accept updates. The Android installer still asks the user to confirm an update. On macOS the update button downloads and opens the DMG; replace the app in Applications from that disk image.
 
-The **Auto-check updates** preference checks the latest public GitHub Release when the home screen opens. The **Check for updates** button checks manually when auto-check is off; once an update is available, that same button becomes **Update** and downloads it only after the user presses it. Android then asks the user to confirm installation; macOS opens the DMG for the user to replace Nearby in Applications. Update assets are SHA-256 checked before use. Chat, display name, and transfer status remain in memory only; the updater stores its downloaded installer in the platform cache or Downloads folder.
+In Settings, **Check for updates** checks the latest public GitHub Release. If a newer version is available, **Update to <version>** downloads and verifies the installer before opening it. Android asks you to confirm installation. macOS opens the DMG so you can replace Nearby in Applications. The updater stores its downloaded installer in the platform cache or Downloads folder.
 
 The macOS app asks for local-network access. The Android app uses local-network sockets and does not contact a server for Nearby communication. GitHub is contacted only when the user checks for or downloads an app update.
 
