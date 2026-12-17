@@ -96,6 +96,10 @@ private class SocketNearbyTransport(private val callbacks: NearbyCallbacks) : Ne
                     val output = socket.getOutputStream()
                     val header = listOf("F", enc(deviceId), enc(displayName), server!!.localPort.toString(), enc(id), enc(cleanFileName(file.name)), file.size.toString()).joinToString("\t") + "\n"
                     output.write(header.toByteArray(StandardCharsets.UTF_8)); output.flush()
+                    callbacks.onTransfer(TransferProgress(
+                        id, peer.name, file.name, 0, file.size, false,
+                        peerId = peer.id, awaitingAcceptance = true,
+                    ))
                     val response = readLineBounded(socket.getInputStream())
                     if (response != "Y") throw IllegalStateException("Recipient declined the file")
                     callbacks.onTransfer(TransferProgress(id, peer.name, file.name, 0, file.size, false, peerId = peer.id))
@@ -108,7 +112,7 @@ private class SocketNearbyTransport(private val callbacks: NearbyCallbacks) : Ne
                     require(sent == file.size) { "File size changed while sending" }
                     output.flush()
                 }
-                callbacks.onTransfer(TransferProgress(id, peer.name, file.name, sent, file.size, false, complete = true, peerId = peer.id))
+                callbacks.onTransfer(TransferProgress(id, peer.name, file.name, sent, file.size, false, complete = true, peerId = peer.id, locate = file.locate, open = file.open))
             } catch (error: Exception) {
                 callbacks.onTransfer(TransferProgress(id, peer.name, file.name, sent, file.size, false, error = error.message ?: "Transfer failed", peerId = peer.id))
             }
@@ -131,6 +135,7 @@ private class SocketNearbyTransport(private val callbacks: NearbyCallbacks) : Ne
                 offerId, offer.peerName, offer.fileName, received, offer.size, incoming = true,
                 complete = complete, error = error, peerId = offer.peerId,
                 locate = target.locate.takeIf { complete },
+                open = target.open.takeIf { complete },
             )
             try {
                 Closeable { target.close() }.use {

@@ -33,18 +33,27 @@ data class TransferProgress(
     val error: String? = null,
     val peerId: String = "",
     val locate: (() -> Unit)? = null,
+    val open: (() -> Unit)? = null,
+    val awaitingAcceptance: Boolean = false,
 )
 
 fun interface ChunkWriter {
     fun write(bytes: ByteArray, count: Int)
 }
 
-data class LocalFile(val name: String, val size: Long, val copyChunks: (ChunkWriter) -> Unit)
+data class LocalFile(
+    val name: String,
+    val size: Long,
+    val locate: (() -> Unit)? = null,
+    val open: (() -> Unit)? = null,
+    val copyChunks: (ChunkWriter) -> Unit,
+)
 
 data class IncomingFileTarget(
     val writer: ChunkWriter,
     val close: () -> Unit,
-    val locate: () -> Unit,
+    val open: () -> Unit,
+    val locate: (() -> Unit)? = null,
 )
 
 interface NearbyCallbacks {
@@ -150,7 +159,11 @@ class NearbyStore(initialName: String = "") {
     }
 
     fun setTransfer(progress: TransferProgress) {
-        state = state.copy(transfers = state.transfers.filterNot { it.id == progress.id } + progress)
+        val transfers = state.transfers
+        val index = transfers.indexOfFirst { it.id == progress.id }
+        state = state.copy(transfers = if (index < 0) transfers + progress else transfers.toMutableList().apply {
+            this[index] = progress
+        })
     }
 
     fun clearTransfer(id: String) {

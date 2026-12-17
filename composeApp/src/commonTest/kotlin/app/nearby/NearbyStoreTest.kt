@@ -67,6 +67,20 @@ class NearbyStoreTest {
     }
 
     @Test
+    fun transferUpdatesPreserveListOrderAndCompletedEntries() {
+        val store = NearbyStore()
+        val first = TransferProgress("first", "Alex", "first.txt", 0, 10, false, awaitingAcceptance = true)
+        val second = TransferProgress("second", "Alex", "second.txt", 20, 20, true, complete = true)
+        store.setTransfer(first)
+        store.setTransfer(second)
+
+        val finished = first.copy(transferred = 10, complete = true, awaitingAcceptance = false)
+        store.setTransfer(finished)
+
+        assertEquals(listOf(finished, second), store.state.transfers)
+    }
+
+    @Test
     fun messagesAreScopedToTheSelectedPeer() {
         val store = NearbyStore().apply {
             updatePeers(
