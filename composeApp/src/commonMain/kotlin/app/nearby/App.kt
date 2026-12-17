@@ -63,9 +63,6 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import kotlinx.coroutines.launch
 
 @Composable
-internal expect fun SettingsBackHandler(enabled: Boolean, onBack: () -> Unit)
-
-@Composable
 internal expect fun KeepScreenOnSetting(visible: Boolean)
 
 private enum class MainTab { People, Transfers, Settings }
@@ -111,12 +108,6 @@ fun NearbyApp() {
         val showSettings = tab == MainTab.Settings
         var isBroadcasting by remember { mutableStateOf(true) }
         var draftName by remember { mutableStateOf("") }
-        val closeSettings = {
-            store.setDisplayName(displayNameOrMachineName(draftName, localMachineName))
-            tab = MainTab.People
-        }
-        SettingsBackHandler(enabled = showSettings, onBack = closeSettings)
-
         var draftMessage by remember { mutableStateOf("") }
         val state = store.state
         val peer = state.selectedPeer
@@ -160,12 +151,6 @@ fun NearbyApp() {
             ) {
                 if (peer == null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (showSettings) {
-                            IconButton(
-                                onClick = closeSettings,
-                                modifier = Modifier.semantics { contentDescription = "Back" },
-                            ) { Text("‹", style = MaterialTheme.typography.headlineMedium) }
-                        }
                         Text("Nearby", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.size(12.dp))
                         Text(
@@ -189,7 +174,9 @@ fun NearbyApp() {
                                 selected = destination == tab,
                                 onClick = {
                                     if (destination != tab) {
-                                        if (showSettings) closeSettings()
+                                        if (showSettings) {
+                                            store.setDisplayName(displayNameOrMachineName(draftName, localMachineName))
+                                        }
                                         if (destination == MainTab.Settings) draftName = store.state.displayName
                                         tab = destination
                                     }

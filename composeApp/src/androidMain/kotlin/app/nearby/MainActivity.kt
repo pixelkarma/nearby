@@ -5,7 +5,6 @@ import android.os.Bundle
 import android.content.res.Configuration
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,11 +38,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-
-@Composable
-internal actual fun SettingsBackHandler(enabled: Boolean, onBack: () -> Unit) {
-    BackHandler(enabled, onBack)
-}
 
 @Composable
 internal actual fun KeepScreenOnSetting(visible: Boolean) {

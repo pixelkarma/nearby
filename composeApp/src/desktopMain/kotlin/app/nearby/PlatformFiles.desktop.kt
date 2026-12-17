@@ -22,18 +22,21 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import java.awt.Desktop
+import java.awt.FileDialog
+import java.awt.Frame
+import java.awt.KeyboardFocusManager
 import java.io.File
 import java.net.URI
 import java.util.prefs.Preferences
 import javax.swing.JFileChooser
-import javax.swing.JOptionPane
 
 private object AttachmentPickerSettings
 
 @OptIn(ExperimentalComposeUiApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal actual fun Modifier.fileDropTarget(onFile: (LocalFile) -> Unit): Modifier {
-    val send by rememberUpdatedState(onFile)
+    val reportError = LocalFileError.current
+    val send by rememberUpdatedState<(File) -> Unit>({ onFile(it.asLocalFile(reportError)) })
     var hovering by remember { mutableStateOf(false) }
     val target = remember {
         object : DragAndDropTarget {
@@ -46,7 +49,7 @@ internal actual fun Modifier.fileDropTarget(onFile: (LocalFile) -> Unit): Modifi
                 val files = data.readFiles().mapNotNull { uri ->
                     runCatching { File(URI(uri)) }.getOrNull()?.takeIf { it.isFile && it.canRead() }
                 }
-                files.forEach { send(it.asLocalFile()) }
+                files.forEach(send)
                 return files.isNotEmpty()
             }
         }
@@ -63,22 +66,21 @@ internal actual fun Modifier.fileDropTarget(onFile: (LocalFile) -> Unit): Modifi
 @Composable
 actual fun ChooseFileButton(onSelected: (LocalFile) -> Unit) {
     val preferences = remember { Preferences.userNodeForPackage(AttachmentPickerSettings::class.java) }
+    val reportError = LocalFileError.current
     Button(onClick = {
         val lastFolder = preferences.get("attachment_folder", "")?.let(::File)?.takeIf(File::isDirectory)
-        val chooser = JFileChooser(lastFolder)
-        if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
-            val file = chooser.selectedFile
+        chooseDesktopFile("Choose file", directory = lastFolder)?.let { file ->
             file.parentFile?.let { preferences.put("attachment_folder", it.absolutePath) }
-            onSelected(file.asLocalFile())
+            onSelected(file.asLocalFile(reportError))
         }
     }, modifier = Modifier.semantics { contentDescription = "Choose file" }) { Text("📎") }
 }
 
-private fun File.asLocalFile(): LocalFile = LocalFile(
+private fun File.asLocalFile(reportError: (String) -> Unit): LocalFile = LocalFile(
     name = name,
     size = length(),
-    open = { runFileAction { Desktop.getDesktop().open(this) } },
-    locate = { runFileAction { openInFileManager(this) } },
+    open = { runFileAction(reportError) { Desktop.getDesktop().open(this) } },
+    locate = { runFileAction(reportError) { openInFileManager(this) } },
 ) { writer ->
     inputStream().buffered().use { input ->
         val buffer = ByteArray(64 * 1024)
@@ -92,23 +94,42 @@ private fun File.asLocalFile(): LocalFile = LocalFile(
 
 @Composable
 actual fun AcceptFileButton(offer: FileOffer, onTarget: (IncomingFileTarget) -> Unit) {
+    val reportError = LocalFileError.current
     Button(onClick = {
-        val chooser = JFileChooser().apply {
-            dialogTitle = "Save received file"
-            selectedFile = java.io.File(offer.fileName)
-            fileSelectionMode = JFileChooser.FILES_ONLY
-        }
-        if (chooser.showSaveDialog(null) == JFileChooser.APPROVE_OPTION) {
-            val file = chooser.selectedFile
+        val file = chooseDesktopFile("Save received file", suggestedName = offer.fileName) ?: return@Button
+        runFileAction(reportError) {
             val output = file.outputStream().buffered()
             onTarget(IncomingFileTarget(
                 writer = ChunkWriter { bytes, count -> output.write(bytes, 0, count) },
                 close = { output.close() },
-                open = { runFileAction { Desktop.getDesktop().open(file) } },
-                locate = { runFileAction { openInFileManager(file) } },
+                open = { runFileAction(reportError) { Desktop.getDesktop().open(file) } },
+                locate = { runFileAction(reportError) { openInFileManager(file) } },
             ))
         }
     }) { Text("Accept") }
+}
+
+private fun chooseDesktopFile(title: String, directory: File? = null, suggestedName: String? = null): File? {
+    val owner = KeyboardFocusManager.getCurrentKeyboardFocusManager().activeWindow
+    if (System.getProperty("os.name").startsWith("Mac")) {
+        val mode = if (suggestedName == null) FileDialog.LOAD else FileDialog.SAVE
+        val dialog = FileDialog(owner as? Frame, title, mode)
+        try {
+            dialog.directory = directory?.absolutePath
+            dialog.file = suggestedName
+            dialog.isVisible = true
+            return dialog.files.firstOrNull()
+        } finally {
+            dialog.dispose()
+        }
+    }
+
+    val chooser = JFileChooser(directory).apply {
+        dialogTitle = title
+        if (suggestedName != null) selectedFile = File(suggestedName)
+    }
+    val result = if (suggestedName == null) chooser.showOpenDialog(owner) else chooser.showSaveDialog(owner)
+    return chooser.selectedFile.takeIf { result == JFileChooser.APPROVE_OPTION }
 }
 
 private fun openInFileManager(file: File) {
@@ -123,8 +144,8 @@ private fun openInFileManager(file: File) {
 }
 
 
-private fun runFileAction(action: () -> Unit) {
+private fun runFileAction(reportError: (String) -> Unit, action: () -> Unit) {
     runCatching(action).onFailure {
-        JOptionPane.showMessageDialog(null, it.message ?: "Could not access this file")
+        reportError(it.message ?: "Could not access this file")
     }
 }
