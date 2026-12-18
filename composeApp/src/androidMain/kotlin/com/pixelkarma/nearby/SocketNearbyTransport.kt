@@ -1,4 +1,4 @@
-package app.nearby
+package com.pixelkarma.nearby
 
 import java.io.BufferedInputStream
 import java.io.Closeable

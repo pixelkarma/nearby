@@ -1,4 +1,4 @@
-package app.nearby
+package com.pixelkarma.nearby
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect

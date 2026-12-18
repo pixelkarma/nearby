@@ -1,4 +1,4 @@
-package app.nearby
+package com.pixelkarma.nearby
 
 import android.content.ActivityNotFoundException
 import android.content.Context

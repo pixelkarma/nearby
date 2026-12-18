@@ -1,4 +1,4 @@
-package app.nearby
+package com.pixelkarma.nearby
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable

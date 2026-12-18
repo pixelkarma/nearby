@@ -55,7 +55,7 @@ kotlin {
 }
 
 android {
-    namespace = "app.nearby"
+    namespace = "com.pixelkarma.nearby"
     compileSdk = 35
 
     compileOptions {
@@ -64,7 +64,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "app.nearby"
+        applicationId = "com.pixelkarma.nearby"
         minSdk = 26
         targetSdk = 35
         versionCode = androidVersionCode
@@ -77,13 +77,13 @@ android {
 
 compose.desktop {
     application {
-        mainClass = "app.nearby.MainKt"
+        mainClass = "com.pixelkarma.nearby.MainKt"
         nativeDistributions {
             packageName = "Nearby"
             packageVersion = "1.0.0"
             targetFormats(org.jetbrains.compose.desktop.application.dsl.TargetFormat.Dmg)
             macOS {
-                bundleID = "app.nearby"
+                bundleID = "com.pixelkarma.nearby"
                 iconFile.set(project.file("src/desktopMain/resources/nearby.icns"))
                 infoPlist {
                     extraKeysRawXml = """

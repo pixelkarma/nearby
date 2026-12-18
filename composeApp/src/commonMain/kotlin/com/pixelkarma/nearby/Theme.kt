@@ -1,4 +1,4 @@
-package app.nearby
+package com.pixelkarma.nearby
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme

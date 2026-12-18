@@ -1,4 +1,4 @@
-package app.nearby
+package com.pixelkarma.nearby
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

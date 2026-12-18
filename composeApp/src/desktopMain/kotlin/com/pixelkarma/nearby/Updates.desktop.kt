@@ -1,56 +1,31 @@
-package app.nearby
+package com.pixelkarma.nearby
 
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
-import androidx.core.content.FileProvider
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.awt.Desktop
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.Properties
 
 @Composable
 actual fun UpdateControl(visible: Boolean) {
-    val context = LocalContext.current
-    var permissionResult by remember { mutableStateOf<CompletableDeferred<Boolean>?>(null) }
-    val requestInstallPermission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        permissionResult?.complete(context.packageManager.canRequestPackageInstalls())
+    val config = remember { loadUpdateConfig() }
+    val currentVersion = config.getProperty("version", "0.1.0")
+    val repository = config.getProperty("repository", "")
+    UpdateButton(visible, repository, currentVersion, "macos") { asset, digest ->
+        val dmg = File(File(System.getProperty("user.home"), "Downloads"), asset.name)
+        downloadVerifiedAsset(asset.url, digest, dmg.absolutePath)
+        withContext(Dispatchers.IO) { Desktop.getDesktop().open(dmg) }
     }
-    UpdateButton(visible, BuildConfig.GITHUB_REPOSITORY, BuildConfig.VERSION_NAME, "android") { asset, digest ->
-        if (!context.packageManager.canRequestPackageInstalls()) {
-            val result = CompletableDeferred<Boolean>()
-            permissionResult = result
-            try {
-                requestInstallPermission.launch(
-                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")),
-                )
-                if (!result.await()) return@UpdateButton
-            } finally {
-                permissionResult = null
-            }
-        }
+}
 
-        val apk = File(File(context.cacheDir, "updates"), asset.name)
-        downloadVerifiedAsset(asset.url, digest, apk.absolutePath)
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", apk)
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        context.startActivity(intent)
-    }
+private fun loadUpdateConfig(): Properties = Properties().apply {
+    object {}.javaClass.getResourceAsStream("/nearby.properties")?.use(::load)
 }
 
 actual suspend fun fetchLatestReleaseJson(repository: String): String = withContext(Dispatchers.IO) {

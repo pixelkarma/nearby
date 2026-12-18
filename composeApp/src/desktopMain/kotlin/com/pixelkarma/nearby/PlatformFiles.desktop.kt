@@ -1,4 +1,4 @@
-package app.nearby
+package com.pixelkarma.nearby
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
@@ -29,8 +29,6 @@ import java.io.File
 import java.net.URI
 import java.util.prefs.Preferences
 import javax.swing.JFileChooser
-
-private object AttachmentPickerSettings
 
 @OptIn(ExperimentalComposeUiApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -65,7 +63,8 @@ internal actual fun Modifier.fileDropTarget(onFile: (LocalFile) -> Unit): Modifi
 
 @Composable
 actual fun ChooseFileButton(onSelected: (LocalFile) -> Unit) {
-    val preferences = remember { Preferences.userNodeForPackage(AttachmentPickerSettings::class.java) }
+    // Keep the saved picker folder across the package rename.
+    val preferences = remember { Preferences.userRoot().node("/app/nearby") }
     val reportError = LocalFileError.current
     Button(onClick = {
         val lastFolder = preferences.get("attachment_folder", "")?.let(::File)?.takeIf(File::isDirectory)
